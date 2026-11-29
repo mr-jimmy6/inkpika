@@ -157,7 +157,7 @@ PW2 的 INPUT 默认 DROP。服务启动时通过 `/usr/sbin/iptables` 创建自
 
 每个对象通过 HEAD 比较大小、ETag、Last-Modified、版本及自定义元数据，并计算本地 SHA-256。显式 Content-MD5 或平台 MD5 元数据支持十六进制/Base64；相互冲突时失败。没有稳定远端版本时重新下载核对。下载后再次 HEAD 复核版本，成功才原子替换已登记副本。不同的未登记本地副本不覆盖，远端删除不删除本地书。
 
-KUAL 动态菜单只生成固定 shell action/params。远端名称和错误只进入 JSON 标签。内部 status 固定 ASCII，避免 KUAL awk 字节长度与 Java 字符长度不一致；显示标签可中文。导航项不设置 `refresh: true`，避免进入子菜单后因 KUAL 重载退回顶层；仅状态／同步及服务操作请求刷新。状态刷新手动触发，后台不会抢占窗口。
+KUAL 动态菜单只生成固定 shell action/params。远端名称和错误只进入 JSON 标签。内部 status 固定 ASCII，避免 KUAL awk 字节长度与 Java 字符长度不一致。子菜单导航不请求全局刷新。下载期间状态入口显示当前书名，进入可看完整路径。[可选导航补丁](KUAL_NAVIGATION.md)在 InkPika 菜单打开期间合并本地菜单文件变化，原地重载中英文路径及页码；重绘不会发起新的云端扫描。
 
 ## 构建与验证
 

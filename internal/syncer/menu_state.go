@@ -70,7 +70,9 @@ func RefreshMenu(filename string, c config.Config, configError string) error {
 		}
 
 	}
-	if opt.ServicePID == 0 {
+	// A one-shot scan has no cancellable service. Only a live server can
+	// publish downloads, even if its /proc entry cannot be identified.
+	if opt.ServicePID == 0 && !(s.Running && s.Phase == "downloading" && syncOwnerActive(c.StateDir)) {
 		if s.Running {
 			s.Phase = "idle"
 		}
@@ -83,4 +85,14 @@ func RefreshMenu(filename string, c config.Config, configError string) error {
 		}
 	}
 	return WriteMenu(filename, s, opt)
+}
+
+// Closing f releases the shared probe lock if the owner has already exited.
+func syncOwnerActive(stateDir string) bool {
+	f, err := os.Open(filepath.Join(stateDir, "server.lock"))
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	return syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB) == syscall.EWOULDBLOCK
 }

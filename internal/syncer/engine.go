@@ -382,6 +382,7 @@ func (e *Engine) scan(ctx context.Context, fetch bool) error {
 			return err
 		}
 		books[i].Status = "downloading"
+		books[i].Reason = ""
 		if err = e.publish(func(s *Snapshot) {
 			s.Current = item.Key
 			counts(s, books)
@@ -401,6 +402,7 @@ func (e *Engine) scan(ctx context.Context, fetch bool) error {
 			books[i].Reason = ""
 		}
 		if err = e.publish(func(s *Snapshot) {
+			s.Current = ""
 			counts(s, books)
 			if fetched {
 				s.Fetched++

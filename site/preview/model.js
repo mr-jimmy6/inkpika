@@ -99,6 +99,7 @@
     root[2].items[2].name = I18n.t("Total %d Saved %d Pending %d").replace("%d", counts.total).replace("%d", counts.downloaded).replace("%d", counts.pending);
     root[2].items[4].name = I18n.t("Downloaded ") + state.syncFetched + I18n.t(" · Skipped ") + state.syncSkipped;
     if (current) {
+      root[2].name = I18n.t("Downloading") + " · " + current.name;
       var value = I18n.t("Current: sync/") + current.name, line = '', width = 0, lines = [];
       for (var c = 0; c < value.length; c += 1) {
         var step = value.charCodeAt(c) > 127 ? 2 : 1;

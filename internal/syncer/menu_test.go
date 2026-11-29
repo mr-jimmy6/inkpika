@@ -8,7 +8,9 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 )
 
 func TestMenuContainsAllStatusesAndFullDetails(t *testing.T) {
@@ -60,6 +62,69 @@ func TestMenuContainsAllStatusesAndFullDetails(t *testing.T) {
 	if menu.Items[0].Items[1].Params != "cancel" {
 		t.Fatal("stop not accessible from main menu")
 	}
+}
+
+func TestMenuDuringAndAfterDownload(t *testing.T) {
+	e, store, _, cfg := setup(t)
+	lock, err := os.Create(filepath.Join(cfg.StateDir, "server.lock"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lock.Close()
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
+		t.Fatal(err)
+	}
+	put(store, "sync/fiction/book.azw3", "book", "v1", 100)
+	started := make(chan struct{})
+	store.block, store.resume = started, make(chan struct{})
+	if err := e.Start(true); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-started:
+	case <-time.After(3 * time.Second):
+		t.Fatal("sync never began downloading")
+	}
+	check := func(wantBook, wantStatus string) {
+		t.Helper()
+		b, err := os.ReadFile(e.menu)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var menu struct{ Items []menuItem }
+		if err := json.Unmarshal(b, &menu); err != nil {
+			t.Fatal(err)
+		}
+		items := menu.Items[0].Items
+		if items[0].Items[0].Name != wantBook || items[2].Name != wantStatus {
+			t.Fatalf("book %q, status %q", items[0].Items[0].Name, items[2].Name)
+		}
+	}
+	check("[DL] book.azw3", "Downloading · book.azw3")
+	if err := RefreshMenu(e.menu, cfg, ""); err != nil {
+		t.Fatal(err)
+	}
+	check("[DL] book.azw3", "Downloading · book.azw3")
+	statePath := filepath.Join(cfg.StateDir, "sync.json")
+	active, err := os.ReadFile(statePath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	close(store.resume)
+	e.Wait()
+	check("[OK] book.azw3", "View status")
+
+	// After a crash the last persisted snapshot may still say downloading.
+	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_UN); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath, active, 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := RefreshMenu(e.menu, cfg, ""); err != nil {
+		t.Fatal(err)
+	}
+	check("[NEW] book.azw3", "View status · Pending 1")
 }
 
 func TestServiceChoicesAreConditionalAndRefreshIsNested(t *testing.T) {

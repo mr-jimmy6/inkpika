@@ -36,6 +36,7 @@ type fakeStore struct {
 	partial         bool
 	changeDuringGet bool
 	block           chan struct{}
+	resume          chan struct{}
 }
 
 func (s *fakeStore) List(ctx context.Context, prefix, marker string) (storage.Listing, error) {
@@ -122,8 +123,11 @@ func (s *fakeStore) Get(ctx context.Context, key string, offset int64, tag strin
 	s.mu.Unlock()
 	if block != nil {
 		close(block)
-		<-ctx.Done()
-		return nil, ctx.Err()
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-s.resume:
+		}
 	}
 	if tag != "" && tag != o.etag {
 		return nil, errors.New("412")

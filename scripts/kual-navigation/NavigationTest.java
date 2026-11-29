@@ -1,5 +1,7 @@
 import java.io.*;
+import java.nio.file.*;
 import java.util.*;
+import com.inkpika.kual.MenuWatch;
 import com.inkpika.kual.Navigation;
 import com.mobileread.ixtab.kindlelauncher.resources.KualEntry;
 import com.mobileread.ixtab.kindlelauncher.resources.KualMenu;
@@ -25,6 +27,54 @@ public final class NavigationTest {
     }
     private static void check(boolean value, String message) {
         if (!value) throw new AssertionError(message);
+    }
+    private static void checkStatusPath(String idle, String running) throws Exception {
+        KualMenu old = menu(), fresh = menu();
+        KualEntry[] trail = new KualEntry[10];
+        trail[0] = add(old, 0, "01", "InkPika", true);
+        trail[1] = add(old, 1, "0102", idle, true);
+        Navigation saved = Navigation.capture(trail, 2, new int[10]);
+        add(fresh, 0, "02", "InkPika", true);
+        KualEntry expected = add(fresh, 1, "0202", running, true);
+        check(Navigation.restore(fresh, trail, saved) == 2 && trail[1] == expected, "lost " + idle);
+    }
+    private static void checkMenuChanges(KualEntry[] trail) throws Exception {
+        Path dir = Files.createTempDirectory("inkpika-menu-test");
+        Path file = dir.resolve("menu.json");
+        Files.write(file, new byte[1]);
+        int[] refreshes = {0};
+        MenuWatch watch = new MenuWatch((before, after, message) -> refreshes[0]++, file.toFile());
+        try {
+            watch.beforeParse();
+            watch.displayed(trail, 1);
+            Files.write(dir.resolve("unrelated"), new byte[1]);
+            watch.actionPerformed(null);
+            check(refreshes[0] == 0, "unchanged menu refreshed");
+            Files.move(Files.write(dir.resolve("new"), new byte[2]), file, StandardCopyOption.REPLACE_EXISTING);
+            watch.actionPerformed(null);
+            check(refreshes[0] == 1, "download transition missed");
+            watch.refreshStarted();
+            watch.beforeParse();
+            Files.write(file, new byte[3]);
+            watch.actionPerformed(null);
+            check(refreshes[0] == 1, "overlapping refresh");
+            watch.status("Menu refreshed.");
+            watch.actionPerformed(null);
+            check(refreshes[0] == 2, "change during reload lost");
+            watch.displayed(trail, 0);
+            watch.actionPerformed(null);
+            check(refreshes[0] == 2, "root menu refreshed");
+            watch.displayed(trail, 1);
+            watch.lifecycle(true);
+            watch.displayed(trail, 1);
+            watch.actionPerformed(null);
+            check(refreshes[0] == 2, "closed booklet refreshed");
+        } finally {
+            watch.lifecycle(true);
+            Files.deleteIfExists(dir.resolve("unrelated"));
+            Files.deleteIfExists(file);
+            Files.delete(dir);
+        }
     }
     public static void main(String[] args) throws Exception {
         if (args.length > 0 && args[0].equals("verify")) {
@@ -65,6 +115,11 @@ public final class NavigationTest {
         check(Navigation.capture(oldPath, 0, positions) == null, "root behavior changed");
         Navigation main = Navigation.capture(oldPath, 1, positions);
         check(main != null && Navigation.restore(old, trail, main) == 1, "flat main menu must be retained");
+        checkStatusPath("View status · Checking", "Downloading · book.azw3");
+        checkStatusPath("Downloading · book.azw3", "View status");
+        checkStatusPath("All books · 0/8 downloaded", "All books · 1/8 downloaded");
+        checkStatusPath("查看状态", "正在下载 · book.azw3");
+        checkMenuChanges(oldPath);
         oldPath[0] = wrongParent;
         check(Navigation.capture(oldPath, 3, positions) == null, "another extension was captured");
         System.out.println("PASS: sync navigation, fresh IDs, parent matching, paging, changed/removed menus, other extensions");

@@ -32,8 +32,10 @@ public final class Navigation {
     private static String identity(String label, int level) {
         if (level == 0 && "InkPika".equals(label)) return "InkPika";
         if (level == 1) {
+            if (label.startsWith("All books · ")) return "All books";
+            if (label.startsWith("View status · ") || label.startsWith("Downloading · ")) return "View status";
             if (label.startsWith("全部书籍 · ")) return "全部书籍";
-            if (label.startsWith("查看状态 · ")) return "查看状态";
+            if (label.startsWith("查看状态 · ") || label.startsWith("正在下载 · ")) return "查看状态";
         }
         if (level == 2) {
             String[] codes = {"[OK] ", "[NEW] ", "[UPD] ", "[ERR] ", "[DL] "};

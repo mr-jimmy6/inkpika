@@ -11,6 +11,10 @@ public final class PatchKual implements Opcodes {
     private static final String RESOURCE = "com/mobileread/ixtab/kindlelauncher/resources/";
     private static final String NAV = "com/inkpika/kual/Navigation";
     private static final String NAV_TYPE = "L" + NAV + ";";
+    private static final String WATCH = "com/inkpika/kual/MenuWatch";
+    private static final String WATCH_TYPE = "L" + WATCH + ";";
+    private static final String WATCH_FIELD = "inkpikaMenuWatch";
+    private static final String[] HELPERS = {NAV, WATCH, WATCH + "$Host"};
     private static final String TRAIL = "[L" + RESOURCE + "KualEntry;";
     private static final String MENU = "L" + RESOURCE + "KualMenu;";
     private static final String FIELD = "inkpikaNavigation";
@@ -22,16 +26,19 @@ public final class PatchKual implements Opcodes {
         mv.visitFieldInsn(GETFIELD, OWNER, name, type);
     }
     public static byte[] patch(byte[] input) {
-        final int[] hooks = new int[5];
+        final int[] hooks = new int[12];
         ClassReader reader = new ClassReader(input);
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         reader.accept(new ClassVisitor(ASM9, writer) {
             public void visit(int version, int access, String name, String signature, String parent, String[] interfaces) {
                 if (version != V1_4 || !OWNER.equals(name)) throw new IllegalArgumentException("Unexpected KUAL class");
-                super.visit(version, access, name, signature, parent, interfaces);
+                String[] extended = Arrays.copyOf(interfaces, interfaces.length + 1);
+                extended[interfaces.length] = WATCH + "$Host";
+                super.visit(version, access, name, signature, parent, extended);
             }
             public void visitEnd() {
                 super.visitField(ACC_PRIVATE, FIELD, NAV_TYPE, null, null).visitEnd();
+                super.visitField(ACC_PRIVATE | ACC_FINAL, WATCH_FIELD, WATCH_TYPE, null, null).visitEnd();
                 super.visitEnd();
             }
             public MethodVisitor visitMethod(int access, final String name, final String desc, String signature, String[] exceptions) {
@@ -54,6 +61,9 @@ public final class PatchKual implements Opcodes {
                             mv.visitLabel(done);
                         } else if (name.equals("setStatus") && desc.equals("(Ljava/lang/String;)V")) {
                             hooks[4]++;
+                            get(mv, WATCH_FIELD, WATCH_TYPE);
+                            mv.visitVarInsn(ALOAD, 1);
+                            mv.visitMethodInsn(INVOKEVIRTUAL, WATCH, "status", "(Ljava/lang/String;)V", false);
                             Label done = new Label();
                             get(mv, FIELD, NAV_TYPE);
                             mv.visitJumpInsn(IFNULL, done);
@@ -86,7 +96,40 @@ public final class PatchKual implements Opcodes {
                             mv.visitVarInsn(ISTORE, 1); // override requested level
                             mv.visitFieldInsn(PUTFIELD, OWNER, "depth", "I");
                             mv.visitLabel(done);
+                        } else if (name.equals("runParser") && desc.equals("()V")) {
+                            hooks[5]++;
+                            get(mv, WATCH_FIELD, WATCH_TYPE);
+                            mv.visitMethodInsn(INVOKEVIRTUAL, WATCH, "beforeParse", "()V", false);
+                        } else if (name.equals("refreshMenu") && desc.equals("(JJLjava/lang/String;)V")) {
+                            hooks[6]++;
+                            get(mv, WATCH_FIELD, WATCH_TYPE);
+                            mv.visitMethodInsn(INVOKEVIRTUAL, WATCH, "refreshStarted", "()V", false);
+                        } else if ((name.equals("start") && desc.equals("(Ljava/net/URI;)V"))
+                                || ((name.equals("stop") || name.equals("destroy")) && desc.equals("()V"))) {
+                            hooks[name.equals("start") ? 7 : name.equals("stop") ? 8 : 9]++;
+                            get(mv, WATCH_FIELD, WATCH_TYPE);
+                            mv.visitInsn(name.equals("start") ? ICONST_0 : ICONST_1);
+                            mv.visitMethodInsn(INVOKEVIRTUAL, WATCH, "lifecycle", "(Z)V", false);
                         }
+                    }
+                    public void visitInsn(int opcode) {
+                        if (opcode == RETURN && name.equals("<init>") && desc.equals("()V")) {
+                            hooks[10]++;
+                            mv.visitVarInsn(ALOAD, 0);
+                            mv.visitTypeInsn(NEW, WATCH);
+                            mv.visitInsn(DUP);
+                            mv.visitVarInsn(ALOAD, 0);
+                            mv.visitMethodInsn(INVOKESPECIAL, WATCH, "<init>", "(L" + WATCH + "$Host;)V", false);
+                            mv.visitFieldInsn(PUTFIELD, OWNER, WATCH_FIELD, WATCH_TYPE);
+                        } else if (opcode == RETURN && name.equals("updateDisplayedLaunchers")
+                                && desc.equals("(IZLjava/awt/Component;)V")) {
+                            hooks[11]++;
+                            get(mv, WATCH_FIELD, WATCH_TYPE);
+                            get(mv, "keTrail", TRAIL);
+                            get(mv, "depth", "I");
+                            mv.visitMethodInsn(INVOKEVIRTUAL, WATCH, "displayed", "(" + TRAIL + "I)V", false);
+                        }
+                        super.visitInsn(opcode);
                     }
                     public void visitMethodInsn(int opcode, String owner, String called, String descriptor, boolean itf) {
                         super.visitMethodInsn(opcode, owner, called, descriptor, itf);
@@ -108,7 +151,9 @@ public final class PatchKual implements Opcodes {
                 };
             }
         }, 0);
-        if (!Arrays.equals(hooks, new int[]{1, 1, 1, 1, 1})) throw new IllegalArgumentException("KUAL hook mismatch");
+        for (int count : hooks) {
+            if (count != 1) throw new IllegalArgumentException("KUAL hook mismatch: " + Arrays.toString(hooks));
+        }
         return writer.toByteArray();
     }
     private static byte[] read(InputStream in) throws IOException {
@@ -123,7 +168,7 @@ public final class PatchKual implements Opcodes {
         return result.toString();
     }
     public static void main(String[] args) throws Exception {
-        if (args.length != 3) throw new IllegalArgumentException("input.jar output.jar Navigation.class");
+        if (args.length != 3) throw new IllegalArgumentException("input.jar output.jar classes-directory");
         if (!EXPECTED_JAR.equals(hash(Files.readAllBytes(Paths.get(args[0]))))) throw new IllegalArgumentException("Unsupported KUAL JAR; no output written");
         try (ZipFile input = new ZipFile(args[0]); ZipOutputStream output = new ZipOutputStream(new FileOutputStream(args[1]))) {
             Enumeration<? extends ZipEntry> entries = input.entries();
@@ -135,8 +180,12 @@ public final class PatchKual implements Opcodes {
                 ZipEntry copy = new ZipEntry(entry.getName()); copy.setTime(entry.getTime());
                 output.putNextEntry(copy); output.write(bytes); output.closeEntry();
             }
-            ZipEntry helper = new ZipEntry(NAV + ".class"); helper.setTime(0);
-            output.putNextEntry(helper); output.write(Files.readAllBytes(Paths.get(args[2]))); output.closeEntry();
+            for (String name : HELPERS) {
+                ZipEntry helper = new ZipEntry(name + ".class"); helper.setTime(0);
+                output.putNextEntry(helper);
+                output.write(Files.readAllBytes(Paths.get(args[2], helper.getName())));
+                output.closeEntry();
+            }
         }
         System.out.println("Patched KUAL SHA256: " + hash(Files.readAllBytes(Paths.get(args[1]))));
     }

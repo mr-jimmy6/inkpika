@@ -17,7 +17,7 @@ ORIGINAL = "c13fc2bbb2890530a5c6374b879b2049a6136028713c37794d9f40093ea8dae3"
 ASM_URL = "https://repo.maven.apache.org/maven2/org/ow2/asm/asm/9.7.1/asm-9.7.1.jar"
 ASM_SHA256 = "8cadd43ac5eb6d09de05faecca38b917a040bb9139c7edeb4cc81c740b713281"
 OWNER = "com/mobileread/ixtab/kindlelauncher/KualBooklet.class"
-HELPER = "com/inkpika/kual/Navigation.class"
+HELPERS = {"com/inkpika/kual/" + name + ".class" for name in ("Navigation", "MenuWatch", "MenuWatch$Host")}
 
 
 def digest(path):
@@ -53,15 +53,16 @@ def main():
         classes.mkdir(); tests.mkdir()
         cp = os.pathsep.join((str(original), str(asm)))
         subprocess.run([javac, "--release", "8", "-Xlint:-options", "-cp", cp, "-d", str(classes),
-                        str(SOURCES / "Navigation.java"), str(SOURCES / "PatchKual.java")], check=True)
+                        str(SOURCES / "Navigation.java"), str(SOURCES / "MenuWatch.java"),
+                        str(SOURCES / "PatchKual.java")], check=True)
         patched = work / "KUALBooklet.jar"
         subprocess.run([java, "-cp", os.pathsep.join((str(classes), str(asm))), "PatchKual",
-                        str(original), str(patched), str(classes / HELPER)], check=True)
+                        str(original), str(patched), str(classes)], check=True)
         subprocess.run([javac, "--release", "8", "-Xlint:-options", "-cp", str(patched), "-d", str(tests),
                         str(SOURCES / "NavigationTest.java")], check=True)
         subprocess.run([java, "-Xverify:all", "-cp", os.pathsep.join((str(tests), str(patched))), "NavigationTest"], check=True)
         with ZipFile(original) as before, ZipFile(patched) as after:
-            assert set(after.namelist()) - set(before.namelist()) == {HELPER}
+            assert set(after.namelist()) - set(before.namelist()) == HELPERS
             assert not set(before.namelist()) - set(after.namelist())
             for name in before.namelist():
                 if name != OWNER:
@@ -73,7 +74,7 @@ def main():
             for path in tests.rglob("*.class"):
                 archive.write(path, path.relative_to(tests))
         shutil.copyfile(SOURCES / "device-install.sh", output / "device-install.sh")
-        metadata = {"patch_version": "1.0.0", "original_sha256": ORIGINAL,
+        metadata = {"patch_version": "1.1.0", "original_sha256": ORIGINAL,
                     "patched_sha256": digest(patched), "kual": "v2.7.32-g74c69f9", "java_minimum": "8"}
         (output / "manifest.json").write_text(json.dumps(metadata, indent=2) + "\n")
         (output / "KUALBooklet.jar.sha256").write_text(metadata["patched_sha256"] + "  KUALBooklet.jar\n")

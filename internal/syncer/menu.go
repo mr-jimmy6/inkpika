@@ -159,7 +159,9 @@ func WriteMenu(filename string, s Snapshot, opt MenuOptions) error {
 		start = control(t("Stop sync"), "cancel")
 	}
 	stateLabel := t("View status")
-	if s.Running {
+	if s.Running && s.Current != "" {
+		stateLabel = label(t("Downloading")+" · "+path.Base(s.Current), 38)
+	} else if s.Running {
 		stateLabel += " · " + phase
 	} else if s.Pending > 0 {
 		stateLabel += fmt.Sprintf(t(" · Pending %d"), s.Pending)

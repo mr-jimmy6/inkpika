@@ -165,7 +165,7 @@ Status abbreviations: `OK` downloaded and verified, `NEW` not downloaded, `UPD` 
 
 Sync updates registered copies only after verification succeeds. A failed update preserves the original file, and deleting a remote object does not delete its local copy. A scan is limited to 20,000 objects and directories. See the [developer documentation](docs/DEVELOPMENT.md#下载与同步约束) for the verification rules.
 
-Standard KUAL may return to its top-level menu after a refresh. To preserve the current menu and page, follow the [navigation patch instructions](docs/KUAL_NAVIGATION.md). The patch is separate from the client ZIP; check which KUAL version it supports before installing it.
+Standard KUAL may return to its top-level menu after a refresh. On the matching KUAL version, install the separate [navigation patch](docs/KUAL_NAVIGATION.md) to keep your place. While InkPika is open, the native menu then updates as sync progresses. The status row shows **Downloading · filename**, and the book changes from **[DL]** to **[OK]** once verified and saved.
 
 ## Background service management
 
