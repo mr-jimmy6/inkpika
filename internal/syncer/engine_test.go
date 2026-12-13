@@ -175,6 +175,9 @@ func wait(t *testing.T, e *Engine) Snapshot {
 	t.Fatal("sync timed out")
 	return Snapshot{}
 }
+
+var recentModified = time.Now().Add(-time.Hour).Unix()
+
 func put(s *fakeStore, key, data, tag string, modified int64) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -187,10 +190,10 @@ func TestRecursivePaginationRemoteCountsAndCompleteCatalogue(t *testing.T) {
 		if i == 7 {
 			key = "sync/folder/book7.AZW3"
 		}
-		put(s, key, "book", fmt.Sprint(i), int64(100+i))
+		put(s, key, "book", fmt.Sprint(i), recentModified+int64(i))
 	}
-	put(s, "sync/no.epub", "ignored", "e", 1000)
-	put(s, "outside.azw3", "ignored", "o", 2000)
+	put(s, "sync/no.epub", "ignored", "e", recentModified)
+	put(s, "outside.azw3", "ignored", "o", recentModified)
 	if err := os.WriteFile(m.Target("outside.azw3"), []byte("local"), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +235,7 @@ func TestRecursivePaginationRemoteCountsAndCompleteCatalogue(t *testing.T) {
 func TestMetadataUpdateLocalDamageAndRestart(t *testing.T) {
 	e, s, m, c := setup(t)
 	key := "sync/book.azw3"
-	put(s, key, "first", "opaque", 100)
+	put(s, key, "first", "opaque", recentModified)
 	if snap := run(t, e, true); snap.Fetched != 1 {
 		t.Fatal(snap)
 	}
@@ -279,9 +282,9 @@ func TestMetadataUpdateLocalDamageAndRestart(t *testing.T) {
 func TestFailuresPreserveOldCopyAndRemainPending(t *testing.T) {
 	e, s, m, _ := setup(t)
 	key := "sync/book.pdf"
-	put(s, key, "old book", "v1", 100)
+	put(s, key, "old book", "v1", recentModified)
 	run(t, e, true)
-	put(s, key, "new book", "v2", 200)
+	put(s, key, "new book", "v2", recentModified+1)
 	s.partial = true
 	snap := run(t, e, true)
 	if snap.Downloaded != 0 || snap.Pending != 1 || snap.Phase != "error" || snap.Books[0].Status != "failed" {
@@ -312,7 +315,7 @@ func TestOpaqueETagAndExplicitMD5Adoption(t *testing.T) {
 	data := "hello"
 	sum := md5.Sum([]byte(data))
 	md := hex.EncodeToString(sum[:])
-	put(s, key, data, md, 100)
+	put(s, key, data, md, recentModified)
 	os.WriteFile(m.Target(key), []byte(data), 0600)
 	if snap := run(t, e, false); snap.Downloaded != 0 {
 		t.Fatal("ETag incorrectly treated as MD5", snap)
@@ -325,7 +328,7 @@ func TestOpaqueETagAndExplicitMD5Adoption(t *testing.T) {
 	if snap := run(t, e, true); snap.Downloaded != 1 || snap.Fetched != 0 || len(s.gets) != 0 {
 		t.Fatal(snap)
 	}
-	put(s, "sync/multipart.pdf", "content", `"abc-4"`, 100)
+	put(s, "sync/multipart.pdf", "content", `"abc-4"`, recentModified)
 	if snap := run(t, e, true); snap.Downloaded != 2 {
 		t.Fatal("multipart ETag rejected", snap)
 	}
@@ -333,7 +336,7 @@ func TestOpaqueETagAndExplicitMD5Adoption(t *testing.T) {
 func TestUnverifiedLocalCopyNeverOverwritten(t *testing.T) {
 	e, s, m, _ := setup(t)
 	key := "sync/book.azw3"
-	put(s, key, "new", "v1", 100)
+	put(s, key, "new", "v1", recentModified)
 	os.WriteFile(m.Target(key), []byte("old"), 0600)
 	if snap := run(t, e, true); snap.Pending != 1 {
 		t.Fatal(snap)
@@ -349,7 +352,7 @@ func TestUnverifiedLocalCopyNeverOverwritten(t *testing.T) {
 }
 func TestFailedEnumerationCachedStatsAndScope(t *testing.T) {
 	e, s, _, _ := setup(t)
-	put(s, "sync/book.txt", "abc", "v1", 100)
+	put(s, "sync/book.txt", "abc", "v1", recentModified)
 	run(t, e, true)
 	s.listErr = true
 	snap := run(t, e, false)
@@ -371,7 +374,7 @@ func TestFailedEnumerationCachedStatsAndScope(t *testing.T) {
 }
 func TestCancellationDuplicateStartAndTransferSerialization(t *testing.T) {
 	e, s, m, _ := setup(t)
-	put(s, "sync/book.txt", "abc", "v1", 100)
+	put(s, "sync/book.txt", "abc", "v1", recentModified)
 	entered := make(chan struct{})
 	release := make(chan struct{})
 	finished := make(chan struct{})
@@ -423,7 +426,7 @@ func TestNoValidatorsRedownloadAndWrongMD5(t *testing.T) {
 	if snap := run(t, e, true); snap.Fetched != 1 {
 		t.Fatal("missing validators trusted", snap)
 	}
-	put(s, "sync/b.txt", "abc", "tag", 100)
+	put(s, "sync/b.txt", "abc", "tag", recentModified)
 	s.mu.Lock()
 	o := s.objects["sync/b.txt"]
 	o.md5 = strings.Repeat("0", 32)
@@ -436,7 +439,7 @@ func TestNoValidatorsRedownloadAndWrongMD5(t *testing.T) {
 func TestSymlinkRejectedAndMenuDataNotExecutable(t *testing.T) {
 	e, s, m, _ := setup(t)
 	key := "sync/$(touch evil);`id`.azw3"
-	put(s, key, "data", "v1", 100)
+	put(s, key, "data", "v1", recentModified)
 	victim := filepath.Join(t.TempDir(), "victim")
 	os.WriteFile(victim, []byte("safe"), 0600)
 	os.Symlink(victim, m.Target(key))
@@ -476,10 +479,86 @@ func TestSymlinkRejectedAndMenuDataNotExecutable(t *testing.T) {
 func TestConfiguredFormatsFilterSync(t *testing.T) {
 	e, store, _, _ := setup(t)
 	e.cfg.EbookFormats = []string{"epub"}
-	put(store, "sync/allowed.epub", "book", "v1", 100)
-	put(store, "sync/excluded.azw3", "book", "v1", 100)
+	put(store, "sync/allowed.epub", "book", "v1", recentModified)
+	put(store, "sync/excluded.azw3", "book", "v1", recentModified)
 	snap := run(t, e, false)
 	if snap.Total != 1 || len(snap.Books) != 1 || snap.Books[0].Key != "sync/allowed.epub" {
 		t.Fatalf("sync ignored configured formats: %+v", snap)
+	}
+}
+
+func TestSyncCalendarMonth(t *testing.T) {
+	zone := time.FixedZone("UTC+8", 8*60*60)
+	for _, tc := range []struct{ scan, cutoff string }{
+		{"2026-12-13", "2026-11-13"},
+		{"2026-01-31", "2025-12-31"},
+		{"2026-03-31", "2026-02-28"},
+		{"2024-03-30", "2024-02-29"},
+	} {
+		scan, err := time.ParseInLocation(time.DateTime, tc.scan+" 01:02:03", zone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		cutoff := syncCutoff(scan)
+		if got := time.Unix(cutoff, 0).In(zone).Format(time.DateTime); got != tc.cutoff+" 01:02:03" {
+			t.Errorf("scan %v cutoff %v", scan, got)
+		}
+		if !outsideWindow(cutoff-1, cutoff) || outsideWindow(cutoff, cutoff) || outsideWindow(0, cutoff) {
+			t.Error("unexpected eligibility at cutoff or with unknown time")
+		}
+	}
+}
+
+type datedStore struct {
+	*fakeStore
+	heads map[string]int
+}
+
+func (s datedStore) Head(ctx context.Context, key string) (*http.Response, error) {
+	s.heads[key]++
+	switch key {
+	case "sync/head.txt":
+		return response(fakeObject{data: "old", modified: 100}), nil
+	case "sync/retry.txt":
+		if s.heads[key] == 1 {
+			return nil, errors.New("temporarily unavailable")
+		}
+		return response(fakeObject{data: "old", modified: 100}), nil
+	}
+	return s.fakeStore.Head(ctx, key)
+}
+
+func TestSyncFiltersOldBooksAndRetainsLocalCopy(t *testing.T) {
+	e, store, m, _ := setup(t)
+	key := "sync/nested/old.txt"
+	put(store, key, "saved", "v1", recentModified)
+	if snap := run(t, e, true); snap.Fetched != 1 {
+		t.Fatal(snap)
+	}
+	store.gets = nil
+	dated := datedStore{store, make(map[string]int)}
+	e.store = dated
+	put(store, key, "remote change", "v2", time.Now().AddDate(0, -2, 0).Unix())
+	put(store, "sync/head.txt", "old", "v1", 0)
+	put(store, "sync/nested/new.txt", "new", "v1", recentModified)
+	put(store, "sync/unknown.txt", "undated", "v1", 0)
+	if err := e.Refresh(); err != nil {
+		t.Fatal(err)
+	}
+	snap := wait(t, e)
+	if !snap.Fresh || snap.Total != 2 || snap.Pending != 2 || len(snap.Unfinished) != 2 || snap.Books[0].Key != "sync/nested/new.txt" || snap.Books[1].Key != "sync/unknown.txt" {
+		t.Fatalf("unexpected scan: %+v", snap)
+	}
+	put(store, "sync/retry.txt", "old", "v1", recentModified+1)
+	snap = run(t, e, true)
+	if snap.Total != 2 || snap.Fetched != 2 || snap.Downloaded != 2 || snap.Pending != 0 || snap.Error != "" || len(store.gets) != 2 || dated.heads[key] != 0 || dated.heads["sync/retry.txt"] != 2 {
+		t.Fatalf("unexpected sync: %+v HEAD %v GET %v", snap, dated.heads, store.gets)
+	}
+	if b, err := os.ReadFile(m.Target(key)); err != nil || string(b) != "saved" {
+		t.Fatalf("lost local copy: %q %v", b, err)
+	}
+	put(store, key, "updated", "v3", recentModified+2)
+	if snap = run(t, e, true); snap.Fetched != 1 || snap.Downloaded != 3 {
+		t.Fatal("lost registration when the book aged out", snap)
 	}
 }

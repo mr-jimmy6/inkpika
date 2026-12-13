@@ -188,7 +188,7 @@ func (c *Client) request(ctx context.Context, method, key string, query url.Valu
 func (c *Client) List(ctx context.Context, prefix, marker string) (storage.Listing, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	query := url.Values{"list-type": {"2"}, "prefix": {prefix}, "delimiter": {"/"}, "max-keys": {"6"}, "encoding-type": {"url"}}
+	query := url.Values{"list-type": {"2"}, "prefix": {prefix}, "delimiter": {"/"}, "max-keys": {storage.ListPageSize}, "encoding-type": {"url"}}
 	// These compatibility APIs document marker-based ListObjects. Do not assume
 	// that accepting AWS signatures also implies ListObjectsV2 support.
 	v1 := c.cfg.S3Preset == "tos" || c.cfg.S3Preset == "gcs" || c.cfg.S3Preset == "cos"

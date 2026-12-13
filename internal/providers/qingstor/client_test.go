@@ -30,7 +30,7 @@ func TestListingAndSpecialObjectKeys(t *testing.T) {
 			t.Error("missing signature")
 		}
 		if r.URL.Path == "/books/" {
-			if r.URL.Query().Get("prefix") != "中文/" || r.URL.Query().Get("marker") != "中文/a +.mobi" {
+			if r.URL.Query().Get("limit") != "200" || r.URL.Query().Get("prefix") != "中文/" || r.URL.Query().Get("marker") != "中文/a +.mobi" {
 				t.Error("query encoding")
 			}
 			w.Header().Set("Content-Type", "application/json")

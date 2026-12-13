@@ -112,7 +112,7 @@ func (c *Client) request(ctx context.Context, method, key string, q url.Values, 
 func (c *Client) List(ctx context.Context, prefix, marker string) (storage.Listing, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	resp, err := c.request(ctx, "GET", "", url.Values{"prefix": {prefix}, "marker": {marker}, "delimiter": {"/"}, "limit": {"6"}}, nil)
+	resp, err := c.request(ctx, "GET", "", url.Values{"prefix": {prefix}, "marker": {marker}, "delimiter": {"/"}, "limit": {storage.ListPageSize}}, nil)
 	if err != nil {
 		return storage.Listing{}, err
 	}

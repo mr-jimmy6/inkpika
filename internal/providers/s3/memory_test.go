@@ -232,7 +232,10 @@ func TestMemoryS3RecursiveSyncAndRemoteChanges(t *testing.T) {
 		f.put(t, key, data)
 	}
 	f.put(t, "outside.azw3", []byte("outside sync"))
-	f.put(t, "sync/unsupported.exe", []byte("unsupported format"))
+	// Cross two remote page boundaries without creating hundreds of downloads.
+	for i := 0; i < 400; i++ {
+		f.put(t, fmt.Sprintf("sync/unsupported-%03d.exe", i), []byte("ignored"))
+	}
 	m, err := download.New(f.cfg, f.store)
 	if err != nil {
 		t.Fatal(err)

@@ -181,8 +181,15 @@ func (e *Engine) current(ctx context.Context, key string, m metadata) (bool, str
 	}
 	return false, "Local file exists; remote verification pending", nil
 }
-func (e *Engine) fetch(ctx context.Context, key string) (bool, error) {
+
+var errOutsideWindow = errors.New("Book is outside the sync window")
+
+func (e *Engine) fetch(ctx context.Context, key string, cutoff int64) (bool, error) {
 	m, err := e.head(ctx, key)
+	// The scan's HEAD may have failed or the object may have changed since.
+	if outsideWindow(m.Modified, cutoff) {
+		return false, errOutsideWindow
+	}
 	if err != nil {
 		return false, err
 	}

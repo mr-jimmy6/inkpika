@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -25,6 +26,7 @@ var assets embed.FS
 type Server struct {
 	cfg        config.Config
 	store      storage.Store
+	library    libraryCache
 	downloads  *download.Manager
 	token      string
 	sync       *syncer.Engine
@@ -170,7 +172,16 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			failure(w, 400, "Folder is outside the configured scope")
 			return
 		}
-		listing, err := s.store.List(r.Context(), prefix, marker)
+		offset := 0
+		if marker != "" {
+			n, err := strconv.Atoi(marker)
+			if err != nil || n < 0 || n%libraryPageSize != 0 {
+				failure(w, 400, "Invalid library page; refresh the folder")
+				return
+			}
+			offset = n
+		}
+		listing, err := s.libraryPage(r.Context(), prefix, offset, marker == "")
 		if err != nil {
 			failure(w, 502, err.Error())
 			return
@@ -182,24 +193,16 @@ func (s *Server) api(w http.ResponseWriter, r *http.Request) {
 			ModifiedLocal string `json:"modified_local"`
 		}
 		entries := make([]entry, 0, len(listing.Keys))
-		folders := make([]string, 0, len(listing.Folders))
 		for _, o := range listing.Keys {
-			if strings.HasPrefix(o.Key, prefix) && !strings.HasSuffix(o.Key, "/") && s.cfg.Supports(o.Key) {
-				// Mesquite's chroot uses UTC even when the Kindle system clock has
-				// a local timezone. Format here so the UI matches the device clock.
-				modifiedLocal := ""
-				if o.Modified > 0 {
-					modifiedLocal = time.Unix(o.Modified, 0).Local().Format("2006-01-02 15:04")
-				}
-				entries = append(entries, entry{Object: o, Supported: true, Downloaded: s.downloads.IsDownloaded(o.Key), ModifiedLocal: modifiedLocal})
+			// Mesquite's chroot uses UTC even when the Kindle system clock has
+			// a local timezone. Format here so the UI matches the device clock.
+			modifiedLocal := ""
+			if o.Modified > 0 {
+				modifiedLocal = time.Unix(o.Modified, 0).Local().Format("2006-01-02 15:04")
 			}
+			entries = append(entries, entry{Object: o, Supported: true, Downloaded: s.downloads.IsDownloaded(o.Key), ModifiedLocal: modifiedLocal})
 		}
-		for _, f := range listing.Folders {
-			if f != prefix && strings.HasPrefix(f, prefix) && strings.HasSuffix(f, "/") {
-				folders = append(folders, f)
-			}
-		}
-		jsonResponse(w, 200, map[string]interface{}{"keys": entries, "common_prefixes": folders, "next_marker": listing.NextMarker, "has_more": listing.HasMore || listing.NextMarker != "", "prefix": prefix})
+		jsonResponse(w, 200, map[string]interface{}{"keys": entries, "common_prefixes": listing.Folders, "marker": strconv.Itoa(offset), "next_marker": listing.NextMarker, "has_more": listing.HasMore, "prefix": prefix})
 	case "GET /api/jobs":
 		type entry struct {
 			download.Job

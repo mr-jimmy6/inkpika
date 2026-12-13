@@ -68,6 +68,8 @@
   "Request must contain exactly one JSON object": "请求只能包含一个 JSON 对象",
   "Sync service is not enabled": "同步服务未启用",
   "Unknown sync action": "未知同步操作",
+  "Invalid library page; refresh the folder": "书库页码无效，请刷新目录",
+  "Cloud folder exceeds 20000 files or folders; narrow the folder": "云端目录超过 20000 个文件或子目录，请缩小目录范围",
   "Folder is outside the configured scope": "目录超出配置范围",
   "Not configured": "未配置",
   "Direct": "直连",

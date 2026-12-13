@@ -49,7 +49,7 @@ See the [device compatibility document](docs/DEVICE_COMPATIBILITY.md) for InkPik
 
 - **Native reading:** Once books are saved locally and indexed by the system, open them in the familiar native Kindle reader.
 - **Wireless transfers in both directions:** Pair by scanning a QR code on your phone or entering a code in a computer browser. Upload books in batches, or search and download books from the Kindle. No cloud account is needed.
-- **Two ways to download from the cloud:** Start a sync in KUAL to automatically check and download missing or updated books under `sync/`, or browse the graphical bookshelf and download selected books. Sync starts when you click; it is not a scheduled task.
+- **Two ways to download from the cloud:** Start a sync in KUAL to check and download recent books under `sync/`, or browse the graphical bookshelf and download selected books. Sync starts when you click; it is not a scheduled task.
 - **Multiple cloud providers and ways to add books:** Use Alibaba Cloud OSS, QingStor, Azure Blob, or S3-compatible object storage on a public cloud or NAS, with optional SOCKS5 proxy support. Upload books to your own cloud library through the provider's management interface, an agent with the appropriate tools and authorization, or an API, then read them from Kindle.
 - **Configure by QR code:** Open Settings → Phone / computer on Kindle, then scan with your phone to enter credentials, folders, and format settings without typing on the Kindle screen. A computer browser works too.
 
@@ -57,7 +57,7 @@ See the [device compatibility document](docs/DEVICE_COMPATIBILITY.md) for InkPik
 | --- | --- | --- |
 | Send books to your Kindle or retrieve local books | Wireless transfer [web] | QR or browser code pairing, batch uploads, search, and downloads; multiple books are exported as a ZIP |
 | Choose books from your cloud library on Kindle | Cloud library [web] | Browse folders within the configured scope, download selected books, and check progress and local file status |
-| Sync a cloud reading list to Kindle | Start sync | Check `sync/` from KUAL and download missing or updated books |
+| Sync a cloud reading list to Kindle | Start sync | Check `sync/` from KUAL for books added or updated in the past month |
 | Enter cloud credentials and settings on a larger screen | Settings [web] | Scan with your phone or pair from a computer to edit settings; stored credentials are masked |
 
 Uploads to your cloud library are handled by the cloud provider or its tools. InkPika only lists and reads cloud objects; it does not upload or delete remote objects. Wireless uploads save files locally on your Kindle.
@@ -143,6 +143,8 @@ The same rule applies to upload validation, local book download lists, Cloud Boo
 
 Open **KUAL → InkPika → Cloud library [web]** to browse folders and download books manually. By default, it browses the entire bucket. If a `prefix` is configured, browsing is limited to that scope. The bookshelf is not restricted to `sync/`.
 
+Each folder lists subfolders first, then books from newest to oldest by cloud modification time across all pages. Refresh returns to the first page. A folder can display up to 20,000 books and subfolders.
+
 The list shows the original filename, format, size, remote modification time, and a downloaded indicator. The download list shows only the original cloud filename by default. Expand **Details / 详情** to see the **Actual saved filename / 实际保存名**; its identifier distinguishes files with the same name.
 
 | Download list status | Meaning |
@@ -159,7 +161,7 @@ Local status is checked again when you open the download list or refresh progres
 2. Select **Start sync** in **KUAL → InkPika**. The program checks remote metadata and local copies, then downloads missing files or files that need updating.
 3. Open **All books** to see the remote list and use KUAL's native arrows to turn pages. Use **View status → Refresh status** to check counts and results.
 
-Sync starts when you select the action; it is not scheduled. It only processes `sync/`. Leave `prefix` empty or set it to `sync/` when using this feature. Books are sorted by remote modification time, newest first. The downloaded count refers to books in the remote set, not the total number of files on your Kindle.
+Sync runs on demand. Leave `prefix` empty or set it to `sync/`. KUAL skips books last modified in the cloud more than one month ago. Books with unknown dates stay eligible. **All books** and the counts cover this sync list, newest first. Older books remain available for manual download in the cloud library, and local copies stay on your Kindle.
 
 Status abbreviations: `OK` downloaded and verified, `NEW` not downloaded, `UPD` needs updating or rechecking, `ERR` failed, and `DL` downloading. After a service restart or a failed check, results are marked as **Cached**; refresh the status to check again.
 

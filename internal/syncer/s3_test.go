@@ -39,7 +39,7 @@ func TestS3VersionChangesTriggerVerifiedSyncReplacement(t *testing.T) {
 	e, s, m, _ := setup(t)
 	e.store = s3MetadataStore{s}
 	key := "sync/book.azw3"
-	put(s, key, "first", "opaque-multipart-2", 100)
+	put(s, key, "first", "opaque-multipart-2", recentModified)
 	if snap := run(t, e, true); snap.Fetched != 1 {
 		t.Fatal(snap)
 	}

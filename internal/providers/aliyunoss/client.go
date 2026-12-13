@@ -169,7 +169,7 @@ func (c *Client) request(ctx context.Context, method, key string, query url.Valu
 func (c *Client) List(ctx context.Context, prefix, marker string) (storage.Listing, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	q := url.Values{"list-type": {"2"}, "prefix": {prefix}, "delimiter": {"/"}, "max-keys": {"6"}, "encoding-type": {"url"}}
+	q := url.Values{"list-type": {"2"}, "prefix": {prefix}, "delimiter": {"/"}, "max-keys": {storage.ListPageSize}, "encoding-type": {"url"}}
 	if marker != "" {
 		q.Set("continuation-token", marker)
 	}

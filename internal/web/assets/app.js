@@ -78,6 +78,7 @@
       for (i = 0; i < folders.length; i++) { addRow(el('files'), folders[i], true); }
       for (i = 0; i < files.length; i++) { addRow(el('files'), files[i], false); }
       if (!folders.length && !files.length) { el('files').appendChild(make('p', 'empty', I18n.t("No files on this page. Choose another folder or check the next page."))); }
+      markers[page] = data.marker || markers[page];
       next = data.next_marker || ''; el('next').disabled = !next;
       el('pagination').hidden = page === 0 && !next;
       loadJobs();
@@ -160,7 +161,7 @@
     text(el('about-toggle'), open ? I18n.t("Collapse") : I18n.t("About"));
   };
   el('downloads-tab').onclick = function () { tab('downloads'); };
-  el('refresh').onclick = function () { if (!busy) { notice(''); loadFiles(); } };
+  el('refresh').onclick = function () { if (!busy) { notice(''); navigate(prefix); } };
   el('refresh-jobs').onclick = loadJobs;
   el('up').onclick = function () { var p = prefix.replace(/\/$/, ''); p = p.slice(0, p.lastIndexOf('/') + 1); navigate(p.length < root.length ? root : p); };
   el('prev').onclick = function () { if (!busy && page > 0) { page--; loadFiles(); } };

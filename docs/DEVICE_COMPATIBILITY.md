@@ -4,7 +4,7 @@
 
 | 设备 / 类别 | 固件 / 内核 | KUAL | 测试构建 / 日期 | 功能覆盖 / 证据 |
 | --- | --- | --- | --- | --- |
-| 日版 Kindle Paperwhite 2（PW2，工程基线） | 5.12.2.2 / Linux 3.0.35 | v2.7.32-g74c69f9（20240104）及导航补丁 1.1.0 | 0.0.1 / 2026-11-29 / 36642e6dbbab | 安装、设备 JVM 导航测试、原生 KUAL 英文菜单原地刷新和云端书架服务启动通过。真实同步下载进度待验。原版 KUAL、OSS、配对与无线传书的历史实测构建见[验证记录](DEVICE_VALIDATION.md)。 |
+| 日版 Kindle Paperwhite 2（PW2，工程基线） | 5.12.2.2 / Linux 3.0.35 | v2.7.32-g74c69f9（20240104）及导航补丁 1.1.0 | 0.0.1 / 2026-12-13 / e4fd2d17dbb1 | 安装、云端书架服务启动、本机同步状态接口和持久化记录核对通过。书库排序和按月过滤待真机验证。导航补丁、OSS、配对与无线传书的历史实测构建见[验证记录](DEVICE_VALIDATION.md)。 |
 | 其他 Kindle 型号 / 固件 | 待逐类确认 | 待确认 | 未测试 | 无本版本真机证据 |
 
 InkPika 面向各代 Kindle；安装要求已越狱并安装 KUAL。产品目标不等同于已验证支持。**PW2 的历史实测范围见上表；其他设备类别仍无专门适配或真机证据。**
@@ -15,7 +15,7 @@ InkPika 面向各代 Kindle；安装要求已越狱并安装 KUAL。产品目标
 
 ### 1. PW2：工程基线
 
-同步进度补丁的真机检查对应表中的 2026-11-29 构建。以下原版 KUAL、WAF、OSS 和配对功能的历史结果对应 2026-11-12 开发构建。完整摘要见[验证记录](DEVICE_VALIDATION.md)。
+同步进度补丁的真机检查对应 2026-11-29 构建。12 月 13 日安装仅更新 InkPika 扩展，未修改或复测 KUAL 补丁。以下原版 KUAL、WAF、OSS 和配对功能的历史结果对应 2026-11-12 开发构建。完整摘要见[验证记录](DEVICE_VALIDATION.md)。
 
 - **共享实现**：Go 1.23.12、`CGO_ENABLED=0 GOOS=linux GOARCH=arm GOARM=5`，POSIX sh / BusyBox，ES5 和系统字体，无额外设备运行时。
 - **系统集成**：Mesquite/WAF 应用 `com.inkpika.app` 与 `local-port-access`；安装于 `/mnt/us/extensions/inkpika`，文档目录 `/mnt/us/documents/InkPika`；无线传书和配置使用独立防火墙链。本次已验证该 PW2 的安装、二进制运行、WAF 配置／云端页面及配对服务。
@@ -25,6 +25,7 @@ InkPika 面向各代 Kindle；安装要求已越狱并安装 KUAL。产品目标
 - **网络实现**：OSS、QingStor、S3、Azure Blob、SOCKS5 和附加 CA。本地协议测试通过；该 PW2 的真实 OSS HTTPS、列举与抽样读取通过。其余真实平台、代理与私有 CA 仍待验证。
 - **已测构建界面**：配置信息与手动连接测试移到配置设置，版本和 UTC 打包时间放在表格末尾；专用本机接口使用独立令牌、Host / Origin 校验，与传书和 LAN 配置编辑隔离。中英文配置界面均在该 PW2 实测，并检查浏览器演示。
 - **后续界面改动（未做真机复验）**：顶部合并导航和操作，移除独占品牌标题；统一品牌、版本与 UTC 构建时间页脚；配置表移除版本／时间行；连接页采用并排二维码和连接信息，手机表单分组并折叠高级字段。保留 ES5、表格／浮动布局、黑白样式和 48px 主要触控按钮，未引入框架、动画或额外轮询。桌面浏览器视觉审阅不能替代旧 WebKit 的布局、字体和触控验证。
+- **目录分页与同步范围**（2026-12-13，已安装，功能仅在本地验证）[书架后台](../internal/web/library.go)缓存当前目录并排序，每页向 WebKit 提供 6 项。[同步引擎](../internal/syncer/engine.go)按设备时钟过滤一个月前的文件，跳过列表中已知过期对象的 HEAD。桌面预览及 Go 测试见[验证记录](DEVICE_VALIDATION.md)。大目录的内存占用、加载耗时和 KUAL 结果仍待 PW2 实测。
 - **待验证 / 限制**：上述新布局、其他布局、显式同步／状态刷新后的导航、下载 / 同步、索引 / 阅读、大文件、休眠和断网恢复。服务启动后的首次菜单刷新可能早于启动完成，可重新进入读取状态。Go 1.23 已退出官方安全维护；提高工具链版本需重新评估内核要求。
 
 源码：[构建](../scripts/build.sh)、[WAF 注册](../extensions/inkpika/register-ui.sh)、[WAF 权限](../extensions/inkpika/ui/config.xml)、[TLS](../internal/cloudhttp/client.go)、[菜单](../internal/syncer/menu.go)、[防火墙](../cmd/inkpika/transfer_firewall.go)、[部署](../scripts/deploy-device.sh)、[可选补丁](KUAL_NAVIGATION.md)。

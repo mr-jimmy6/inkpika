@@ -156,7 +156,7 @@ func (n nameValue) decoded() (string, error) {
 func (c *Client) List(ctx context.Context, prefix, marker string) (storage.Listing, error) {
 	ctx, cancel := context.WithTimeout(ctx, 45*time.Second)
 	defer cancel()
-	query := url.Values{"restype": {"container"}, "comp": {"list"}, "prefix": {prefix}, "delimiter": {"/"}, "maxresults": {"6"}}
+	query := url.Values{"restype": {"container"}, "comp": {"list"}, "prefix": {prefix}, "delimiter": {"/"}, "maxresults": {storage.ListPageSize}}
 	if marker != "" {
 		query.Set("marker", marker)
 	}

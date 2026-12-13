@@ -91,7 +91,7 @@ func TestListPaginationAndSpecialKeys(t *testing.T) {
 	c, _ := fixture(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path == "/" {
 			q := r.URL.Query()
-			if q.Get("list-type") != "2" || q.Get("max-keys") != "6" || q.Get("encoding-type") != "url" || q.Get("prefix") != "书架/" {
+			if q.Get("list-type") != "2" || q.Get("max-keys") != "200" || q.Get("encoding-type") != "url" || q.Get("prefix") != "书架/" {
 				t.Errorf("bad query: %s", r.URL.RawQuery)
 			}
 			w.Header().Set("Content-Type", "application/xml")

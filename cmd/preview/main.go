@@ -31,7 +31,7 @@ func (s *fixtureStore) List(ctx context.Context, prefix, marker string) (storage
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	for _, name := range names {
+	for index, name := range names {
 		if !strings.HasPrefix(name, prefix) {
 			continue
 		}
@@ -43,17 +43,7 @@ func (s *fixtureStore) List(ctx context.Context, prefix, marker string) (storage
 				seen[folder] = true
 			}
 		} else {
-			out.Keys = append(out.Keys, storage.Object{Key: name, Size: int64(len(s.books[name])), Modified: 1793979982})
-		}
-	}
-	if prefix == "" {
-		if marker == "" {
-			out.Folders = []string{"文学/", "技术/"}
-			out.HasMore = true
-			out.NextMarker = "page2"
-		} else {
-			out.Folders = []string{"第二页/"}
-			out.Keys = []storage.Object{}
+			out.Keys = append(out.Keys, storage.Object{Key: name, Size: int64(len(s.books[name])), Modified: 1793979982 + int64(index)*86400})
 		}
 	}
 	return out, nil
@@ -111,7 +101,7 @@ func main() {
 		log.Fatal("unsupported demo provider")
 	}
 	content := strings.Repeat("这是本地界面测试数据，不是真实电子书。\n", 2048)
-	store := &fixtureStore{books: map[string]string{"人类群星闪耀时.azw3": content, "瓦尔登湖.mobi": content, "阅读清单.txt": "这是下载功能测试文件。\n", "待转换的书.epub": content, "文学/城南旧事.azw3": content, "技术/Go 语言笔记.pdf": content, "第二页/中文 + & # = %.txt": "特殊文件名测试\n"}}
+	store := &fixtureStore{books: map[string]string{"人类群星闪耀时.azw3": content, "云端阅读.pdf": content, "瓦尔登湖.mobi": content, "阅读清单.txt": "这是下载功能测试文件。\n", "待转换的书.epub": content, "文学/城南旧事.azw3": content, "技术/Go 语言笔记.pdf": content, "第二页/中文 + & # = %.txt": "特殊文件名测试\n"}}
 	root, err := filepath.Abs("local/preview")
 	if err != nil {
 		log.Fatal(err)

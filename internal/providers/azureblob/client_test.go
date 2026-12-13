@@ -63,7 +63,7 @@ func TestListingOpaqueMarkerAndEncodedNames(t *testing.T) {
 	marker := "opaque+/%2F=="
 	c.http.Transport = transportFunc(func(r *http.Request) (*http.Response, error) {
 		q := r.URL.Query()
-		if r.URL.Path != "/books" || q.Get("comp") != "list" || q.Get("restype") != "container" || q.Get("maxresults") != "6" || q.Get("prefix") != "书架/" || q.Get("delimiter") != "/" {
+		if r.URL.Path != "/books" || q.Get("comp") != "list" || q.Get("restype") != "container" || q.Get("maxresults") != "200" || q.Get("prefix") != "书架/" || q.Get("delimiter") != "/" {
 			t.Fatal(r.URL)
 		}
 		body := `<EnumerationResults><Blobs><Blob><Name Encoded="true">%E4%B9%A6%E6%9E%B6%2F%E4%B8%AD%20%2B%25.azw3</Name><Properties><Content-Length>10</Content-Length><Etag>&quot;v1&quot;</Etag><Last-Modified>Fri, 26 Jun 2015 23:39:12 GMT</Last-Modified></Properties></Blob><BlobPrefix><Name Encoded="true">%E4%B9%A6%E6%9E%B6%2Fsub%2F</Name></BlobPrefix></Blobs><NextMarker>` + marker + `</NextMarker></EnumerationResults>`

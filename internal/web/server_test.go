@@ -252,3 +252,83 @@ func TestConfiguredFormatsFilterCloudListingAndDownload(t *testing.T) {
 		t.Fatal("direct download bypassed formats")
 	}
 }
+
+type pagedStore struct {
+	fakeStore
+	markers []string
+	pages   map[string]storage.Listing
+}
+
+func (s *pagedStore) List(_ context.Context, prefix, marker string) (storage.Listing, error) {
+	s.markers = append(s.markers, marker)
+	return s.pages[marker], nil
+}
+
+func TestLibraryOrdersWholeFolderBeforePaging(t *testing.T) {
+	const token = "next+/%2F=="
+	store := &pagedStore{pages: map[string]storage.Listing{
+		"": {Keys: []storage.Object{
+			{Key: "books/unknown.pdf"}, {Key: "books/b.pdf", Modified: 2}, {Key: "books/old.pdf", Modified: 1},
+			{Key: "books/four.pdf", Modified: 4}, {Key: "books/five.pdf", Modified: 5}, {Key: "books/ignored.exe", Modified: 99},
+		}, NextMarker: token},
+		token: {Folders: []string{"books/sub/", "elsewhere/"}, Keys: []storage.Object{
+			{Key: "books/newest.pdf", Modified: 6}, {Key: "books/three.pdf", Modified: 3}, {Key: "books/a.pdf", Modified: 2}, {Key: "outside.pdf", Modified: 99},
+		}},
+	}}
+	dir := t.TempDir()
+	c := config.Config{Listen: "127.0.0.1:8787", Prefix: "books/", DownloadDir: filepath.Join(dir, "books"), StateDir: filepath.Join(dir, "state")}
+	m, err := download.New(c, store)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer m.Close()
+	h := New(c, store, m, "token")
+	type page struct {
+		storage.Listing
+		Marker string `json:"marker"`
+	}
+	get := func(marker string, want int) page {
+		t.Helper()
+		r := httptest.NewRequest("GET", "http://"+c.Listen+"/api/objects?marker="+marker, nil)
+		r.Header.Set("X-InkPika-Token", "token")
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatal(w.Code, w.Body.String())
+		}
+		var out page
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	names := func(p page) string {
+		var keys []string
+		for _, o := range p.Keys {
+			keys = append(keys, strings.TrimPrefix(o.Key, "books/"))
+		}
+		return strings.Join(keys, ",")
+	}
+	first := get("", 200)
+	if len(first.Folders) != 1 || first.Folders[0] != "books/sub/" || names(first) != "newest.pdf,five.pdf,four.pdf,three.pdf,a.pdf" || !first.HasMore || first.NextMarker == "" {
+		t.Fatalf("first page: %+v", first)
+	}
+	second := get(first.NextMarker, 200)
+	if len(second.Folders) != 0 || names(second) != "b.pdf,old.pdf,unknown.pdf" || second.HasMore || second.NextMarker != "" {
+		t.Fatalf("second page: %+v", second)
+	}
+	store.pages[""] = storage.Listing{Keys: []storage.Object{{Key: "books/added.pdf", Modified: 7}}}
+	if back := get(first.Marker, 200); names(back) != names(first) || len(store.markers) != 2 || store.markers[1] != token {
+		t.Fatalf("lost cached order or changed provider marker: %+v %v", back, store.markers)
+	}
+	if fresh := get("", 200); names(fresh) != "added.pdf" || fresh.HasMore {
+		t.Fatalf("stale after refresh: %+v", fresh)
+	}
+	get("-6", 400)
+	store.pages[""] = storage.Listing{HasMore: true, NextMarker: token}
+	store.pages[token] = storage.Listing{NextMarker: token}
+	get("", 502)
+	if cached := get(first.Marker, 200); names(cached) != "added.pdf" {
+		t.Fatalf("partial listing replaced cache: %+v", cached)
+	}
+}

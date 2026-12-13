@@ -74,7 +74,7 @@ func TestMenuDuringAndAfterDownload(t *testing.T) {
 	if err := syscall.Flock(int(lock.Fd()), syscall.LOCK_EX); err != nil {
 		t.Fatal(err)
 	}
-	put(store, "sync/fiction/book.azw3", "book", "v1", 100)
+	put(store, "sync/fiction/book.azw3", "book", "v1", recentModified)
 	started := make(chan struct{})
 	store.block, store.resume = started, make(chan struct{})
 	if err := e.Start(true); err != nil {
@@ -175,7 +175,7 @@ func TestServiceChoicesAreConditionalAndRefreshIsNested(t *testing.T) {
 func TestLegacySnapshotRefreshBuildsCompleteCatalogue(t *testing.T) {
 	e, store, m, c := setup(t)
 	for i := 0; i < 9; i++ {
-		put(store, fmt.Sprintf("sync/%d.txt", i), "book", "v1", int64(i+1))
+		put(store, fmt.Sprintf("sync/%d.txt", i), "book", "v1", recentModified+int64(i))
 	}
 	run(t, e, true)
 	e.Close()

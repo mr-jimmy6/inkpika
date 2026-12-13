@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -262,16 +263,7 @@ func (e *Engine) enumerate(ctx context.Context) ([]storage.Object, error) {
 	objects := map[string]storage.Object{}
 	for i := 0; i < len(folders); i++ {
 		prefix := folders[i]
-		marker := ""
-		seenMarkers := map[string]bool{}
-		for {
-			if err := ctx.Err(); err != nil {
-				return nil, err
-			}
-			page, err := e.store.List(ctx, prefix, marker)
-			if err != nil {
-				return nil, err
-			}
+		err := storage.WalkPages(ctx, e.store, prefix, func(page storage.Listing) error {
 			for _, o := range page.Keys {
 				if strings.HasPrefix(o.Key, prefix) && len(o.Key) <= 4096 && e.cfg.Supports(o.Key) && !strings.HasSuffix(o.Key, "/") {
 					objects[o.Key] = o
@@ -284,16 +276,12 @@ func (e *Engine) enumerate(ctx context.Context) ([]storage.Object, error) {
 				}
 			}
 			if len(objects)+len(folders) > 20000 {
-				return nil, errors.New("sync/ exceeds 20000 files or folders; narrow the folder")
+				return errors.New("sync/ exceeds 20000 files or folders; narrow the folder")
 			}
-			if !page.HasMore && page.NextMarker == "" {
-				break
-			}
-			if page.NextMarker == "" || seenMarkers[page.NextMarker] {
-				return nil, errors.New("Remote pagination marker repeated or missing; try again")
-			}
-			marker = page.NextMarker
-			seenMarkers[marker] = true
+			return nil
+		})
+		if err != nil {
+			return nil, err
 		}
 	}
 	out := make([]storage.Object, 0, len(objects))
@@ -325,7 +313,21 @@ func counts(s *Snapshot, books []Item) {
 	s.Downloaded = s.Total - s.Pending
 	s.Updated = time.Now().Unix()
 }
+
+// Clamp to the last day of a shorter month instead of rolling into this month.
+func syncCutoff(now time.Time) int64 {
+	y, m, d := now.Date()
+	last := time.Date(y, m, 0, 0, 0, 0, 0, now.Location())
+	return time.Date(y, m-1, min(d, last.Day()), now.Hour(), now.Minute(), now.Second(), 0, now.Location()).Unix()
+}
+
+// Keep undated books eligible when neither LIST nor HEAD supplies a timestamp.
+func outsideWindow(modified, cutoff int64) bool {
+	return modified > 0 && modified < cutoff
+}
+
 func (e *Engine) scan(ctx context.Context, fetch bool) error {
+	cutoff := syncCutoff(time.Now())
 	objects, err := e.enumerate(ctx)
 	if err != nil {
 		return err
@@ -335,7 +337,13 @@ func (e *Engine) scan(ctx context.Context, fetch bool) error {
 		if err = ctx.Err(); err != nil {
 			return err
 		}
+		if outsideWindow(o.Modified, cutoff) {
+			continue
+		}
 		meta, headErr := e.head(ctx, o.Key)
+		if outsideWindow(meta.Modified, cutoff) {
+			continue
+		}
 		item := Item{Key: o.Key, Modified: o.Modified, Size: o.Size, Status: "pending", Reason: "Not downloaded"}
 		if headErr != nil {
 			item.Status = "failed"
@@ -373,7 +381,7 @@ func (e *Engine) scan(ctx context.Context, fetch bool) error {
 	}
 	var failures int
 	// Work in modification order but keep failed entries in the unfinished list.
-	for i := range books {
+	for i := 0; i < len(books); i++ {
 		if books[i].Status == "downloaded" {
 			continue
 		}
@@ -389,11 +397,14 @@ func (e *Engine) scan(ctx context.Context, fetch bool) error {
 		}); err != nil {
 			return err
 		}
-		fetched, fetchErr := e.fetch(ctx, item.Key)
+		fetched, fetchErr := e.fetch(ctx, item.Key, cutoff)
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
-		if fetchErr != nil {
+		if errors.Is(fetchErr, errOutsideWindow) {
+			books = slices.Delete(books, i, i+1)
+			i--
+		} else if fetchErr != nil {
 			failures++
 			books[i].Status = "failed"
 			books[i].Reason = fetchErr.Error()
